@@ -1,170 +1,105 @@
 # Event Market Execution Engine
 
-A C++20 engine that records and replays Kalshi market data, maintains fail-closed
-local order books, and verifies curated cross-market payoff constraints.
+A C++20 engine that captures Kalshi market data, maintains sequence-aware order
+books, and deterministically replays market state and candidate decisions. It
+also simulates execution with explicit fees, depth, and funding assumptions.
 
-The project is intentionally built in this order:
+[Run the demo](#replay-a-synthetic-session) · [See the benchmark](#performance) ·
+[Read the architecture](docs/engineering/ARCHITECTURE.md)
 
-```text
-correct -> usable -> observable -> measured -> optimized
+```mermaid
+flowchart LR
+    F[Kalshi frames] --> J[Checksummed journal]
+    F --> D[Decode and normalize]
+    J -->|Replay| D
+    D --> B[Sequence-aware order books]
+    B --> C[Incremental candidates]
 ```
 
-It is not a profitability claim and it does not send live orders in its current
-state.
+A sequence gap makes the affected book non-actionable until a fresh snapshot
+restores it. Live and replayed messages use the same decoder, normalizer, and
+market-state processor. The venue-neutral core uses fixed-point arithmetic and
+updates only the candidates that depend on the changed book.
 
-## Current state: live paper simulation, capture and replay
+## Replay a synthetic session
 
-**Start with [IMPLEMENTATION_PLAN.md](docs/project/IMPLEMENTATION_PLAN.md)** for the current
-work order and acceptance criteria. [Exact net-profit sizing](docs/engineering/NET_SIZING.md) is
-implemented; [read-only capture](docs/guides/READONLY_CAPTURE.md) includes an optional TLS/WS
-collector, bounded persistence and controller replay. Short authenticated multi-market captures now pass; representative observations
-and economic calibration remain pending. An operator can run
-`python3 scripts/capture_readonly.py --paper --seconds 7200` to record and simulate
-with the same decision logic after installing the optional
-collector as described in [READONLY_CAPTURE.md](docs/guides/READONLY_CAPTURE.md).
-[LIVE_PAPER.md](docs/guides/LIVE_PAPER.md) defines the frozen scenario, artifacts and limitations.
-Omit `--paper` for recording only. Research documents contain
-evidence and conditional proposals; they do not create additional work queues.
-The package version remains 0.2.0, and capability status is described below.
+Run from the repository root with CMake 3.25+ and a C++20 compiler. The first
+configure downloads the pinned JSON dependency. The demo uses local synthetic
+data and needs no Kalshi credentials.
 
-The new [BTC basket preflight](docs/guides/READONLY_CAPTURE.md#btc-basket-public-preflight)
-checks a frozen cohort of threshold/range combinations with three legs. It uses
-public REST only, exact native depth/fee sizing and explicit conditional settlement
-assumptions. It neither places orders nor adds basket fills to the existing paper
-simulation. See the implementation plan before starting another long capture.
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DEME_BUILD_BENCHMARKS=ON
+cmake --build build --config Release --target event-engine eme_study_tests
 
-[Continuous basket observation](docs/guides/READONLY_CAPTURE.md#continuous-conditional-basket-observation)
-now records the feed and measures conditional margin episodes concurrently,
-including coverage and censored starts/ends. It shares the native cost kernel
-with REST screening and verifies the live trace against offline replay. Run
-`scripts/basket_observe.py` with the built engine/collector paths; the default
-30-minute window is an initial observation, not evidence of profitability.
-
-The completed v0.1 foundation establishes the venue-neutral core used by live,
-recorded, and synthetic event sources:
-
-- exact fixed-point price and quantity types (no floating-point money);
-- a normalized local order book;
-- snapshot/delta sequencing scoped to a stream;
-- fail-closed transition to `STALE` after gaps or invalid updates;
-- recovery only through a fresh snapshot;
-- connection-generation tracking across multiple market books;
-- explicit `STALE -> RECOVERING -> VALID` recovery transitions;
-- strict decoding of Kalshi order-book JSON messages with typed errors;
-- Kalshi YES/NO book normalization on the unified YES-price scale;
-- an append-only binary raw journal with per-record CRC32 and sequential replay;
-- focused test executables and a small operator CLI.
-
-The venue-neutral `eme_core` library has no Kalshi or JSON dependency and can be
-built without downloading the JSON package. Kalshi
-JSON decoding and normalization live in `eme_kalshi_gateway`; WebSocket
-transport and authentication will remain at that boundary. The decoder resolves
-the ticker carried by every payload through a versioned registry of explicit
-stable IDs, so registration order cannot change persisted market identity and an
-update cannot silently attach to the wrong internal market.
-
-The Kalshi gateway requires subscriptions with `use_yes_price: true`. Both YES
-bids and NO-derived asks then arrive on one YES-price scale, avoiding ambiguous
-legacy price conversion inside the engine.
-
-Live frames and replayed records converge through the same Kalshi decoder,
-normalizer, and generation-aware market-state processor. The journal stores its
-own versioned header plus the metadata version, connection generation, local
-monotonic and wall timestamps, sequence, optional exchange time, channel, and
-original payload for each record. Payloads are length-delimited and each record is
-checksummed, so record corruption and partial-frame truncation fail before replay
-mutates state. A finalized session additionally detects whole-record loss at EOF.
-
-The v0.2 constraint core accepts curated definitions with a stable ID, semantic
-version, key, and provenance. Each definition is compiled once into canonical
-valid worlds, dependencies, and payoff leg templates. A generic finite-world
-oracle emits a `GuaranteedPortfolio` only after verifying its minimum cash
-settlement across every valid world. Contract quantity and cash are distinct
-fixed-point types. There is deliberately no title matching or probability
-inference: semantic relationships must be curated explicitly.
-
-Reviewed [metadata snapshots](docs/formats/METADATA_FORMAT.md) now load stable market IDs and
-compiled relationships together, reject ambiguous/invalid input, and produce
-deterministic canonical output. The CLI can verify or canonicalize a snapshot.
-Finalized [sessions](docs/formats/SESSION_FORMAT.md) bind exact metadata and journal bytes with
-SHA-256 fingerprints and a verified record count. The CLI can pack existing files
-into a new session and verify integrity without mutating market state.
-The core now tracks [gross candidates](docs/engineering/CANDIDATES.md) from the compiled two-leg
-templates at the best available prices, with stable identity and incremental
-opened/updated/invalidated events. These exclude fees, funding and execution risk;
-the [offline study pipeline](docs/guides/OFFLINE_STUDY.md) adds structured replay, explicit
-controller plans, costed depth, conservative funding and delayed IOC simulation.
-Exact two-leg sizing now chooses the best funded margin after fees. Background
-recording preserves raw bytes with explicit memory limits and overload failure.
-Read-only transport/controller integration is tested with local TLS fixtures.
-The [simulated lifecycle](docs/guides/LIFECYCLE_STUDY.md) now compares parallel/sequential
-acquisition through cash settlement, including unknown responses, residual loss
-and a bounded sale of unmatched holdings with fees and shared depth.
-Representative feed coverage, calibration and operational order management remain pending. The
-[economic validation plan](docs/research/ECONOMIC_VALIDATION.md) defines the evidence needed
-to judge the hypothesis.
-
-## Documentation
-
-The [documentation index](docs/README.md) groups the project plan, engineering,
-data formats, usage guides and research. Start with the
-[implementation plan](docs/project/IMPLEMENTATION_PLAN.md) for current work or
-[contributing](docs/CONTRIBUTING.md) for development conventions.
-
-## Build
-
-Requirements:
-
-- a C++20 compiler;
-- CMake 3.25 or newer.
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
-ctest --test-dir build --output-on-failure
+./build/eme_study_tests --fixture build/replay-demo
+./build/event-engine session replay build/replay-demo/session-0 build/replay-demo/session-0/replay.json
 ```
 
-The JSON boundary uses the pinned, header-only `nlohmann/json` 3.12.0 release.
-CMake downloads it from the upstream release archive and verifies its SHA-256.
-For a network-independent core-only build, configure with
+With a multi-config generator such as Visual Studio, use `build/Release/` for
+the executables. On Windows the executables have the `.exe` suffix. The fixture
+writer requires a new output directory, so choose a new name to generate it
+again. You can replay an existing fixture repeatedly.
+
+The fixture has two markets, two snapshots, and two deltas that remove quoted
+depth. The CLI emits JSON Lines showing one candidate opening, updating, and
+becoming invalid. The final `replay_complete` record reports four market records
+and three candidate events. The [offline study guide](docs/guides/OFFLINE_STUDY.md)
+uses the same fixture to show how fees and simulated execution delay affect the
+result.
+
+## Performance
+
+Reusing the parsed JSON and removing a raw-record copy cut the median local
+processing time per update by **34%** in the controller benchmark.
+
+| Controller | p50 per update | p99 per update |
+| --- | ---: | ---: |
+| Original | 3.916 µs | 8.209 µs |
+| Shared parsed input | 2.583 µs | 4.563 µs |
+
+The [before/after measurement](docs/engineering/PERFORMANCE.md#read-only-controller-decode-path-2026-09-15)
+used 10,000 synthetic deltas per run on an Apple M2 Pro with AppleClang 21 in
+Release. It covers subscription routing, decoding, normalization, and book
+updates. Network I/O, journal writes, and candidate evaluation are outside the
+timed path.
+
+To measure the current controller with the same workload shape, build and run
+the feed benchmark after configuring as above.
+
+```sh
+cmake --build build --config Release --target eme_feed_benchmarks
+./build/eme_feed_benchmarks
+```
+
+The benchmark alternates the current per-market and shared-subscription
+protocols. Its CSV reports p50 and p99 for each run, and the executable checks
+final book quantity and sequence.
+
+## Current capabilities
+
+- **Capture and replay.** The optional [read-only collector](docs/guides/READONLY_CAPTURE.md)
+  records market data over TLS/WebSocket with bounded background persistence.
+  Finalized [sessions](docs/formats/SESSION_FORMAT.md) bind metadata and journal
+  bytes with SHA-256 fingerprints and a verified record count.
+- **Market relationships.** Reviewed [metadata snapshots](docs/formats/METADATA_FORMAT.md)
+  assign stable market IDs and compile relationships into payoff templates. The
+  engine tracks [gross candidates](docs/engineering/CANDIDATES.md) and can
+  [size two-leg portfolios](docs/engineering/NET_SIZING.md) after fees and funding.
+- **Execution studies.** [Offline simulation](docs/guides/LIFECYCLE_STUDY.md),
+  [live paper simulation](docs/guides/LIVE_PAPER.md), and conditional basket
+  observation use explicit assumptions for depth, fees, or fills. Connectivity
+  is read-only and the economic results are simulated.
+
+The [implementation plan](docs/project/IMPLEMENTATION_PLAN.md#current-decision--2026-09-24-after-prospective-passive-capture)
+tracks the next validation steps. The [documentation index](docs/README.md)
+links to the CLI workflows, file formats, research, and contributing guide.
+
+## Tests and core-only build
+
+```sh
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+For a network-independent core-only build, configure a separate directory with
 `-DEME_BUILD_KALSHI_GATEWAY=OFF -DEME_BUILD_CLI=OFF`.
-
-## CLI
-
-```bash
-event-engine status
-event-engine journal verify path/to/session.journal
-event-engine metadata verify examples/metadata.snapshot.json
-event-engine metadata canonical examples/metadata.snapshot.json
-event-engine session verify path/to/finalized-session
-event-engine --version
-```
-
-`status` reports the implemented milestone and makes it explicit that execution
-and authenticated connectivity are disabled.
-
-`journal verify` scans a raw journal without mutating it, verifies every checksum,
-rejects incompatible or truncated data, and reports its record, generation, and
-sequence range. CLI version output is generated from the CMake project version.
-
-Metadata and session commands require the Kalshi gateway build. The
-[session workflow](docs/formats/SESSION_FORMAT.md#offline-cli) shows how to pack existing
-metadata and journal files into a new finalized directory.
-
-## Credentials
-
-No credentials are required to build or test the core. The optional read-only collector reads a Kalshi key ID and a path to an RSA
-private-key file from runtime configuration. Private keys must remain outside the repository.
-
-## Safety
-
-Development follows a demo-first policy. Production order submission will
-remain disabled by default and will require explicit configuration, centralized
-risk approval, and a kill switch before it is implemented.
-
-## Offline economic studies
-
-The [structured replay and execution-study guide](docs/guides/OFFLINE_STUDY.md) covers
-`session import`, `session replay` and `session study`, versioned cost policies,
-IOC simulation and the first public-data pilot. No credentials are required;
-no orders are sent and no profitability has been established.
