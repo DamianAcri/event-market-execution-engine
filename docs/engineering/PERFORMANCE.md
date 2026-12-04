@@ -168,6 +168,69 @@ SHA-256 hashes, OS/architecture, run order, supplied build notes, and a comparis
 of paired runs. A changed scenario, operation count or output digest is an error.
 It does not assign statistical significance or enforce a speedup threshold.
 
+## Paced replay under bursts
+
+`eme_paced_replay_benchmark` generates and verifies a synthetic journal with two
+markets, one relationship, and 4,096 deltas. The deltas alternate removing and
+restoring a price level, changing the candidate on every update. The benchmark
+runs eight regular/burst pairs in alternating order after an unpaced baseline.
+Each run compares the entire JSON Lines trace against that baseline.
+
+| Arrival pattern | Scheduled input | Nominal rate |
+| --- | --- | ---: |
+| Regular | One delta every 100 µs | 10,000 updates/s |
+| Burst | 32 deltas together every 3.2 ms | 10,000 updates/s |
+
+The monotonic schedule is fixed relative to the first timed delta. A slow
+update leaves later deadlines in place. This short benchmark polls the clock
+while waiting for the next arrival to avoid timer granularity affecting the
+patterns differently. The replay thread remains active during these waits and
+the OS can still preempt it. The CSV reports nearest-rank p50 and p99 across
+individual deltas for each of the following measurements.
+
+- **Dispatch lateness** runs from the scheduled arrival to the start of
+  processing. Prior work, journal reads, and OS scheduling can contribute.
+- **Service time** runs from the start of processing to the replay callback
+  after candidate tracking and in-memory JSON Lines serialization. It covers
+  decoding, normalization, and book updates.
+- **Arrival to completion** runs from the scheduled arrival to that same
+  callback. It includes both dispatch lateness and service time.
+- **Peak waiting updates** counts the maximum arrivals due by a completion
+  that have yet to start processing, excluding the update in service. This is
+  computed from the fixed schedule and completion timestamps.
+
+Fixture creation, integrity verification, and the initial snapshots are outside
+the measured samples. The replay reads each journal record before timing its
+service, so journal reads can contribute to dispatch lateness. The workload
+uses the recorded-market replay path and in-memory output. It omits network
+traffic, order submission, and live persistence.
+
+Configure with the Kalshi gateway and `-DEME_BUILD_BENCHMARKS=ON`, then run
+from the repository root. See the [README](../../README.md#replay-a-synthetic-session)
+for executable paths with multi-config generators.
+
+```sh
+cmake --build build --config Release --target eme_paced_replay_benchmark
+./build/eme_paced_replay_benchmark > build/paced-replay.csv
+```
+
+### Windows baseline — 2026-12-04
+
+Intel Core i5-13420H, Windows x64 build 26300, GCC 16.1, and CMake Release
+(`-O3 -DNDEBUG`). The times below are medians of the eight run-level percentiles
+for each arrival pattern, rounded to the nearest microsecond. The waiting
+column shows the smallest and largest peak across those runs.
+
+| Arrival pattern | Service p50 / p99 | Arrival to completion p50 / p99 | Peak waiting range |
+| --- | ---: | ---: | ---: |
+| Regular | 51 / 85 µs | 51 / 329 µs | 2–122 updates |
+| Burst | 29 / 80 µs | 595 / 2,158 µs | 31–34 updates |
+
+Arriving together puts 31 updates behind the first one in each burst. The
+regular runs also varied substantially, with one run reaching 11.07 ms at p99
+from arrival to completion. The measurements characterize this local replay
+including scheduling effects. [Raw CSV](../../benchmarks/results/20261204-paced-replay/windows-gcc.csv)
+
 ## Workload and metric definitions
 
 The `eme_benchmarks` data is synthetic, with a fixed seed and workload version printed in CSV.
