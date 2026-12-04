@@ -75,6 +75,19 @@ The benchmark alternates the current per-market and shared-subscription
 protocols. Its CSV reports p50 and p99 for each run, and the executable checks
 final book quantity and sequence.
 
+### Paced replay
+
+Run the same journal with evenly spaced arrivals and with bursts of 32 updates
+at the same average rate. Each run checks that its replay output is identical
+to the unpaced baseline and reports p50, p99, and peak waiting updates.
+
+```sh
+cmake --build build --config Release --target eme_paced_replay_benchmark
+./build/eme_paced_replay_benchmark > build/paced-replay.csv
+```
+
+See the [workload, metric definitions, and results](docs/engineering/PERFORMANCE.md#paced-replay-under-bursts).
+
 ## Current capabilities
 
 - **Capture and replay.** The optional [read-only collector](docs/guides/READONLY_CAPTURE.md)
