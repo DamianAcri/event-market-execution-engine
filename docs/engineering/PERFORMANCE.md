@@ -206,7 +206,7 @@ uses the recorded-market replay path and in-memory output. It omits network
 traffic, order submission, and live persistence.
 
 Configure with the Kalshi gateway and `-DEME_BUILD_BENCHMARKS=ON`, then run
-from the repository root. See the [README](../../README.md#replay-a-synthetic-session)
+from the repository root. See the [replay demo](../guides/OFFLINE_STUDY.md#run-the-replay-demo)
 for executable paths with multi-config generators.
 
 ```sh
@@ -698,6 +698,14 @@ local `calci-capture-20260915` artifacts. No live feed or economic return was
 measured in these persistence tests.
 
 ## Read-only controller decode path (2026-09-15)
+
+To run the current benchmark from the repository root:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DEME_BUILD_BENCHMARKS=ON
+cmake --build build --config Release --target eme_feed_benchmarks
+./build/eme_feed_benchmarks
+```
 
 `eme_feed_benchmarks` measures strict WS subscription routing, JSON decoding,
 normalization and application of 10,000 prepared consecutive deltas. Construction,
