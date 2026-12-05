@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
 import basket_execution_study as runner
+import basket_observe_tests as fixtures
 
 
 class RunnerTests(unittest.TestCase):
@@ -61,6 +62,50 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'inputs_changed'):
                 runner.run(self.capture, self.binary, self.out)
         self.assertFalse((self.out / 'report.json').exists())
+
+
+class ProspectiveTests(unittest.TestCase):
+    setUp = fixtures.ObserveTests.setUp
+    prepare = fixtures.ObserveTests.prepare
+    credentials = fixtures.ObserveTests.credentials
+    process = fixtures.ObserveTests.process
+    run_observer = fixtures.ObserveTests.run_observer
+
+    def window(self, elapsed=1800):
+        def auth(path):
+            self.assertTrue((self.root / 'execution-registration.json').is_file())
+            return self.credentials(path)
+        ticks = iter([0, elapsed])
+        return self.run_observer(credential_loader=auth, max_mib=1024, monitor_runner=lambda *a, **k: None,
+            monotonic=lambda: next(ticks), register_analysis=lambda r, p, plan: runner.register(r, p, plan, self.engine))
+
+    def test_registered_window_replays_frozen_policy(self):
+        self.window()
+        out = self.base / 'study'
+        def native(command, **kwargs):
+            end = {'type': 'basket_execution_complete', 'orders_sent': 0, 'continuity_failed': False,
+                   'policy_expired': False, 'policy_sha256': runner.digest(Path(command[2])),
+                   'scenarios': [{'arrival_delay_ms': d, 'response_delay_ms': d, 'cash_identity_verified': True}
+                                 for d in (1, 10, 50, 100, 250)],
+                   'manifest_sha256': runner.digest(self.root / 'session/manifest.json'),
+                   'basket_policy_sha256': runner.digest(self.root / 'session/basket-policy.json')}
+            kwargs['stdout'].write(json.dumps(end).encode())
+        with patch.object(runner.subprocess, 'run', side_effect=native):
+            report = runner.run(self.root, self.engine, out, prospective=True)
+        self.assertTrue(report['registered_before_capture'])
+        self.assertTrue(report['capture_window_complete'])
+        self.assertEqual((out / 'policy.json').read_bytes(), (self.root / 'execution-policy.json').read_bytes())
+
+    def test_early_exit_is_ineligible(self):
+        self.window(elapsed=800)
+        with self.assertRaisesRegex(ValueError, 'incomplete_registered_window'):
+            runner.run(self.root, self.engine, self.base / 'study', prospective=True)
+
+    def test_substituted_session_rejected(self):
+        self.window()
+        (self.root / 'session/manifest.json').write_text('{}')
+        with self.assertRaisesRegex(ValueError, 'binding_mismatch'):
+            runner.run(self.root, self.engine, self.base / 'study', prospective=True)
 
 
 if __name__ == '__main__':

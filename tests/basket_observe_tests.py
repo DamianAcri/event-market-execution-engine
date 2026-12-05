@@ -111,8 +111,11 @@ class ObserveTests(unittest.TestCase):
         self.assertEqual(env['EME_KALSHI_KEY_ID'], 'fixture-private-id')
         self.assertEqual(stderr, subprocess.DEVNULL)
         session = Path(command[2]); session.mkdir()
+        (session / 'basket-policy.json').write_bytes((self.root / 'observation-policy.json').read_bytes())
+        observe.write_json(session / 'manifest.json', {'fixture': True})
+        observe.write_json(session / 'replay.json', {'fixture': True})
         observe.write_json(session / 'basket-summary.json', self.summary)
-        stdout.write(json.dumps({'finalized': True, 'market_updates': 30,
+        stdout.write(json.dumps({'finalized': True, 'reason': 'duration', 'market_updates': 30,
                                'public_trades': 2, 'connections': 1}).encode())
         return FinishedChild()
 

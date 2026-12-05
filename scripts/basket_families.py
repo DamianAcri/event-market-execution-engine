@@ -18,6 +18,7 @@ from market_families import (FamilyError, REVIEWED_FAMILIES, REVIEWED_SECONDARY,
                              resolve_taker_fee)
 
 BTC = REVIEWED_FAMILIES['KXBTCD']
+BTC_TERMS_DEC_2026 = '7bba1b819bd027e69755c76ed082e1004eb9466e170c1ae38996cf7d52e322a6'
 SERIES = ('KXBTC', 'KXBTCD')
 MODEL_CLASSIFICATION = 'conditional_common_scalar_observation_only'
 MAX_INPUT_MARKETS = 8192
@@ -45,19 +46,19 @@ def _cents(value):
     return int(cents)
 
 
-def _common_semantics(market):
+def _common_semantics(market, terms_hash):
     # Equality is temporal, not an accident of spelling Z versus +00:00.
     times = tuple(None if market.get(k) is None else _time(market[k]).isoformat()
                   for k in ('close_time', 'expiration_time', 'expected_expiration_time',
                             'latest_expiration_time', 'occurrence_datetime'))
     return (times, market['rules_secondary'], market.get('settlement_timer_seconds'),
-            market.get('can_close_early'), BTC['terms_sha256'], BTC['source_url'])
+            market.get('can_close_early'), terms_hash, BTC['source_url'])
 
 
-def _semantics(market, ticker, now, run_end):
+def _semantics(market, ticker, now, run_end, terms_hash):
     if ticker == 'KXBTCD':
-        strike, _ = _market_semantics(market, ticker, run_end, now)
-        return _cents(strike), None, _common_semantics(market)
+        strike, _ = _market_semantics(market, ticker, run_end, now, allow_expiration_bounds=True)
+        return _cents(strike), None, _common_semantics(market, terms_hash)
     # Reuse the reviewed threshold validation for all shared contract fields.
     # Transformation is only allowed after an exact range grammar match; the
     # original range bounds/rules remain in the output and provenance hashes.
@@ -80,8 +81,8 @@ def _semantics(market, ticker, now, run_end):
                       ticker='KXBTCD-' + identity[len('KXBTC-'):],
                       rules_primary=primary[:match.start('lower')].replace('is between ', 'is above ') +
                       match['lower'] + primary[match.end('upper'):])
-    _market_semantics(translated, 'KXBTCD', run_end, now)
-    return lower, upper, _common_semantics(market)
+    _market_semantics(translated, 'KXBTCD', run_end, now, allow_expiration_bounds=True)
+    return lower, upper, _common_semantics(market, terms_hash)
 
 
 def _verify_event(series, event, ticker, close, now, run_end, series_changes, event_changes):
@@ -175,9 +176,10 @@ def qualify_baskets(catalogs, series_by_ticker, events_by_ticker, terms_hashes,
     for ticker in SERIES:
         series = series_by_ticker.get(ticker, {})
         failure = None
+        terms_hash = terms_hashes.get(ticker, terms_hashes.get(BTC['terms_url']))
         if series.get('ticker') != ticker or series.get('contract_terms_url') != BTC['terms_url']:
             failure = 'series_terms_mismatch'
-        elif terms_hashes.get(ticker, terms_hashes.get(BTC['terms_url'])) != BTC['terms_sha256']:
+        elif terms_hash not in (BTC['terms_sha256'], BTC_TERMS_DEC_2026):
             failure = 'terms_hash_mismatch'
         elif not _source_matches(series.get('settlement_sources'), BTC):
             failure = 'unreviewed_settlement_source'
@@ -191,7 +193,7 @@ def qualify_baskets(catalogs, series_by_ticker, events_by_ticker, terms_hashes,
         event_cache = {}
         for market in catalogs[ticker]['markets']:
             try:
-                lower, upper, common = _semantics(market, ticker, now, run_end)
+                lower, upper, common = _semantics(market, ticker, now, run_end, terms_hash)
                 event = events_by_ticker.get(market['event_ticker'], {})
                 if event.get('event_ticker') != market['event_ticker']:
                     raise FamilyError('event_identity_mismatch')
@@ -247,12 +249,12 @@ def qualify_baskets(catalogs, series_by_ticker, events_by_ticker, terms_hashes,
                 'stablekey': 'btc-range-' + fingerprint[:24],
                 'lower_ticker': tickers[0], 'upper_ticker': tickers[1], 'range_ticker': tickers[2],
                 **basis, 'legs': legs, 'floor_dollars': '2', 'fee_verified': True,
-                'close_time': market['close_time'], 'expiration_time': market['expiration_time'],
+                'close_time': market['close_time'], 'expiration_time': market.get('expiration_time'),
                 'model_classification': MODEL_CLASSIFICATION, 'observation_only': True,
                 'unconditional_certificate': False, 'covered_exception': 'common_all_no_missing_data',
                 'uncovered_exceptions': ['exchange_outcome_review', 'contract_modification',
                                          'independent_discretionary_fractional_payout'],
-                'terms_url': BTC['terms_url'], 'terms_sha256': BTC['terms_sha256'],
+                'terms_url': BTC['terms_url'], 'terms_sha256': terms_hashes.get('KXBTC', terms_hashes.get(BTC['terms_url'])),
                 'rule_fingerprint': fingerprint,
                 'minimum_volume_24h_centicontracts': min(volume, low[4], high[4]),
                 'enclosure_slack_cents': (lower - low[0]) + (high[0] - upper),

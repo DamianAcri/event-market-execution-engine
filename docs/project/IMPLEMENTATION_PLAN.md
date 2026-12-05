@@ -1,6 +1,6 @@
 # Implementation plan
 
-Updated: 2026-09-24. This is the **single execution plan** for the project: priorities,
+Updated: 2026-12-06. This is the **single execution plan** for the project: priorities,
 dependencies, current status and acceptance criteria are maintained here.
 [PROJECT_DIRECTION.md](PROJECT_DIRECTION.md) defines the product objective;
 [ARCHITECTURE.md](../engineering/ARCHITECTURE.md) defines component boundaries. Research documents
@@ -36,6 +36,63 @@ Fixed decisions for the initial strategy:
   A slow independent oracle is a test tool, not a second production strategy.
 - Low latency is part of each measured decision. New hardware, concurrency or
   model complexity requires evidence that it improves the relevant result.
+
+## Prospective chronological study
+
+The next evaluation uses the first eligible 30-minute BTC range/threshold
+window in fresh expiry cohorts. Use the existing nearest-enclosing selection,
+up to 20 baskets, 64 markets, 100 contracts and USD 1,000 per scenario. Freeze
+the exact observation policy, execution binary, runner and delay scenarios
+before the collector starts. Keep windows with zero attempts and record
+preparation failures and interrupted windows. Count repeated observations of
+one expiry as part of the same cohort.
+
+The five arrival and acknowledgment delays remain 1, 10, 50, 100 and 250 ms.
+Use the existing minimum margin of USD 0.01 and 1,000-attempt cap. Report
+completed baskets, censored attempts, residual inventory, unwind cost and
+conditional net value for each delay. The delay range is a sensitivity grid;
+its calibration still requires independent order-arrival and acknowledgment
+evidence. Local CPU and feed measurements alone cannot provide that evidence.
+
+The previous 256 MiB in 800 seconds extrapolates to about 576 MiB for 30
+minutes at the same rate. The new execution-study mode defaults to a 1,024 MiB
+soft limit. The observer retains its 5-second storage checks, 3 GiB starting
+free-space requirement and 1 GiB reserve. Partial windows stay available for
+exploratory replay.
+
+From the repository root, using an offline engine and a read-only collector:
+
+```sh
+python scripts/basket_observe.py --engine build/event-engine --binary build/eme-capture --execution-study build/eme-basket-execution --window-label prospective-execution-v1 --prepare-only
+```
+
+Omit `--prepare-only` for fresh public qualification followed by collection
+and automatic offline analysis. A successful complete window writes
+`execution-study/report.json`. To retry analysis in a fresh output directory,
+use `scripts/basket_execution_study.py CAPTURE --binary BINARY --output NEW_DIR --registered`.
+This verifies the policy and executable frozen before capture, the recorded
+manifest and replay plan, and the original collector's completion status.
+
+**Public preflight, 2026-12-05 UTC.** The preparation examined 656 markets.
+The [BTC terms](https://assets.kalshi.com/contract_terms/BTC.pdf) now hash to
+`7bba1b819bd027e69755c76ed082e1004eb9466e170c1ae38996cf7d52e322a6`
+(38,090 bytes). The two-page document retains the common BRTI minute, inclusive
+range endpoints, missing-data NO, dollar settlement and discretionary review
+relevant to the [conditional model](../research/results/20260917-basket-screen/contract-review.md).
+The basket qualifier accepts either reviewed document and binds all legs to the
+same actual hash. With the new hash checked, 650 markets failed timestamp
+validation and six range tails failed the payoff check. All 656 lacked the
+legacy `expiration_time` and supplied `custom_strike={"round_digits":"2"}`.
+For basket observation, the qualifier now accepts the documented expected and
+latest bounds when the legacy field is absent, verifies their order against
+close, and preserves the actual expiry as unknown. All three legs must share
+the same temporal metadata. A third public preflight then excluded 650 markets
+for an unsupported contract condition and six range tails for their payoff.
+The [public API schema](https://docs.kalshi.com/openapi.yaml) describes
+`custom_strike` generically. The reviewed PDF and the market-specific rule
+text do not specify how `round_digits` affects the threshold and range
+comparisons. Verify that detail for both series before admitting the custom
+strike. No eligible session or economic result was obtained.
 
 ## Current decision — 2026-09-24, after prospective passive capture
 

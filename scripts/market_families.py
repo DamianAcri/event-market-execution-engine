@@ -124,7 +124,7 @@ def resolve_taker_fee(series, event=None):
     return int(coefficient)
 
 
-def _market_semantics(market, ticker, deadline, now):
+def _market_semantics(market, ticker, deadline, now, *, allow_expiration_bounds=False):
     entry = REVIEWED_FAMILIES[ticker]
     if market.get('status') != 'active':
         raise FamilyError('market_not_active')
@@ -136,11 +136,16 @@ def _market_semantics(market, ticker, deadline, now):
             not market['event_ticker'].startswith(ticker + '-') or
             not market['ticker'].startswith(market['event_ticker'] + '-')):
         raise FamilyError('market_event_identity_mismatch')
-    closes, expires = _time(market.get('close_time')), _time(market.get('expiration_time'))
+    closes = _time(market.get('close_time'))
+    if allow_expiration_bounds and 'expiration_time' not in market:
+        expected = _time(market.get('expected_expiration_time'))
+        latest = _time(market.get('latest_expiration_time'))
+        if not closes <= expected <= latest:
+            raise FamilyError('invalid_expiration_bounds')
+    elif _time(market.get('expiration_time')) < closes:
+        raise FamilyError('expiration_before_close')
     if closes <= deadline:
         raise FamilyError('closes_before_capture_end')
-    if expires < closes:
-        raise FamilyError('expiration_before_close')
     if now is not None and _time(market.get('open_time')) > now:
         raise FamilyError('market_not_open_yet')
     if _decimal(market.get('notional_value_dollars')) != 1:
@@ -179,7 +184,7 @@ def _market_semantics(market, ticker, deadline, now):
     normalized = primary[:match.start('strike')] + '<STRIKE>' + primary[match.end('strike'):]
     # All fields affecting the common determination window must agree exactly.
     semantics = (normalized, market['rules_secondary'], market['close_time'],
-                 market['expiration_time'], market.get('expected_expiration_time'),
+                 market.get('expiration_time'), market.get('expected_expiration_time'),
                  market.get('latest_expiration_time'), market.get('settlement_timer_seconds'),
                  market.get('can_close_early'), entry['terms_sha256'])
     return strike, semantics

@@ -318,6 +318,12 @@ def observe(root, engine, binary, settings, transport, *, seconds=1800, max_mib=
                 'el motor dejo de evaluar oportunidades. Los datos registrados se conservan para analisis parcial.')
         result['artifact_hashes'] = {name: digest(root / name) for name in
             ('observation-plan.json', 'observation-policy.json', 'collector-output.json', 'session/basket-summary.json')}
+        for path in analysis_paths:
+            if path.parent == root:
+                result['artifact_hashes'][path.name] = frozen_hashes[str(path)]
+        if 'execution-registration.json' in result['artifact_hashes'] and result['finalized']:
+            for name in ('session/manifest.json', 'session/replay.json'):
+                result['artifact_hashes'][name] = digest(root / name)
         write_json(root / 'result.json', result)
         return result
     except Exception as error:
@@ -334,7 +340,8 @@ def main():
     parser.add_argument('--settings', type=Path, default=SETTINGS)
     parser.add_argument('--output', type=Path, default=REPO / 'captures')
     parser.add_argument('--seconds', type=int, default=1800)
-    parser.add_argument('--max-mib', type=int, default=256)
+    parser.add_argument('--max-mib', type=int, help='Soft limit; default 1024 for execution studies, 256 otherwise')
+    parser.add_argument('--execution-study', type=Path, help='Preregister the native chronological study before capture')
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--baskets', type=int, default=20)
     parser.add_argument('--markets', type=int, default=64)
@@ -342,21 +349,31 @@ def main():
     parser.add_argument('--window-label', default='prospective-window')
     parser.add_argument('--prepare-only', action='store_true')
     args = parser.parse_args()
+    max_mib = args.max_mib if args.max_mib is not None else (1024 if args.execution_study else 256)
+    register_analysis = None
+    if args.execution_study:
+        import basket_execution_study
+        if not args.execution_study.is_file():
+            parser.error('execution study binary does not exist')
+        def register_analysis(directory, policy, plan):
+            return basket_execution_study.register(directory, policy, plan, args.execution_study)
     os.umask(0o077)
     root = args.output.resolve() / utcnow().strftime('basket-observe-%Y%m%dT%H%M%S.%fZ')
     print('Preparando observacion sin ordenes en: ' + str(root), flush=True)
     try:
         with PublicPool(workers=args.workers) as transport:
             result = observe(root, args.engine, args.binary, args.settings, transport,
-                seconds=args.seconds, max_mib=args.max_mib, workers=args.workers,
+                seconds=args.seconds, max_mib=max_mib, workers=args.workers,
                 max_baskets=args.baskets, max_markets=args.markets, cap=args.cap,
                 window_label=args.window_label, prepare_only=args.prepare_only,
-                progress=lambda message: print(message, flush=True))
+                progress=lambda message: print(message, flush=True), register_analysis=register_analysis)
+        if args.execution_study and result.get('usable'):
+            basket_execution_study.run(root, args.execution_study, root / 'execution-study', prospective=True)
         print(json.dumps(result, indent=2))
         print('Directorio para analizar: ' + str(root))
         return 0 if result.get('usable') or result.get('reason') in ('prepare_only', 'no_qualified_observation_cohort') else 1
     except (ObservationError, PreparationError, OperatorError, OSError, ValueError,
-            KeyError, TypeError, subprocess.TimeoutExpired):
+            KeyError, TypeError, subprocess.SubprocessError):
         print('Observacion detenida; consulta result.json. Contenido de configuracion omitido.', file=sys.stderr)
         return 1
 
