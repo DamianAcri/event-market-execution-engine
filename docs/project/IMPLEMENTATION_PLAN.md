@@ -56,6 +56,9 @@ Fixed decisions for the initial strategy:
   or a cent-rounded mean? Does a range ending at 99,999.99 use the same value?
 - [ ] Configure the read-only collector credentials locally. The expected
   settings file was absent at the December 6 check.
+- [x] Repeat public preparation at 23:49 UTC on December 5 (December 6 in Madrid).
+  Of 656 markets, 394 closed too soon, 256 failed the contract-condition check
+  and six had unsupported range payoffs. The runner selected zero baskets.
 - [ ] Record the first eligible 30-minute window and compare the five delays.
 - [x] Measure a C++ replay improvement while capture is blocked. Building
   candidate output directly reduced median service time from 29.3 to 20.7 µs
