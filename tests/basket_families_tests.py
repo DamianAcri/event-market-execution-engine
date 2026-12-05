@@ -135,6 +135,14 @@ class BasketFamiliesTests(unittest.TestCase):
         self.series['KXBTC']['settlement_sources'][0]['url'] = 'https://example.org/BRTI'
         self.assertEqual(self.qualify()['counts']['exclusions_by_reason']['unreviewed_settlement_source'], 2)
 
+    def test_december_terms_bind_all_legs_and_qualification(self):
+        self.hashes['KXBTC'] = baskets.BTC_TERMS_DEC_2026
+        self.assertEqual(self.qualify()['baskets'], [])
+        self.hashes['KXBTCD'] = baskets.BTC_TERMS_DEC_2026
+        result = self.qualify()
+        self.assertEqual(len(result['baskets']), 2)
+        self.assertTrue(all(b['terms_sha256'] == baskets.BTC_TERMS_DEC_2026 for b in result['baskets']))
+
     def test_range_precision_and_rule_boundary_mismatch_reject(self):
         for field, value, reason in (
                 ('floor_strike', '100.001', 'unsupported_strike_precision'),

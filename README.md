@@ -103,7 +103,7 @@ See the [workload, metric definitions, and results](docs/engineering/PERFORMANCE
   observation use explicit assumptions for depth, fees, or fills. Connectivity
   is read-only and the economic results are simulated.
 
-The [implementation plan](docs/project/IMPLEMENTATION_PLAN.md#current-decision--2026-09-24-after-prospective-passive-capture)
+The [implementation plan](docs/project/IMPLEMENTATION_PLAN.md#prospective-chronological-study)
 tracks the next validation steps. The [documentation index](docs/README.md)
 links to the CLI workflows, file formats, research, and contributing guide.
 
