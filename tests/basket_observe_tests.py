@@ -115,7 +115,7 @@ class ObserveTests(unittest.TestCase):
         observe.write_json(session / 'manifest.json', {'fixture': True})
         observe.write_json(session / 'replay.json', {'fixture': True})
         observe.write_json(session / 'basket-summary.json', self.summary)
-        stdout.write(json.dumps({'finalized': True, 'market_updates': 30,
+        stdout.write(json.dumps({'finalized': True, 'reason': 'duration', 'market_updates': 30,
                                'public_trades': 2, 'connections': 1}).encode())
         return FinishedChild()
 

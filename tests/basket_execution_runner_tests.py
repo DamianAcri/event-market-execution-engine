@@ -85,6 +85,8 @@ class ProspectiveTests(unittest.TestCase):
         def native(command, **kwargs):
             end = {'type': 'basket_execution_complete', 'orders_sent': 0, 'continuity_failed': False,
                    'policy_expired': False, 'policy_sha256': runner.digest(Path(command[2])),
+                   'scenarios': [{'arrival_delay_ms': d, 'response_delay_ms': d, 'cash_identity_verified': True}
+                                 for d in (1, 10, 50, 100, 250)],
                    'manifest_sha256': runner.digest(self.root / 'session/manifest.json'),
                    'basket_policy_sha256': runner.digest(self.root / 'session/basket-policy.json')}
             kwargs['stdout'].write(json.dumps(end).encode())

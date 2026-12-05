@@ -373,7 +373,7 @@ def main():
         print('Directorio para analizar: ' + str(root))
         return 0 if result.get('usable') or result.get('reason') in ('prepare_only', 'no_qualified_observation_cohort') else 1
     except (ObservationError, PreparationError, OperatorError, OSError, ValueError,
-            KeyError, TypeError, subprocess.TimeoutExpired):
+            KeyError, TypeError, subprocess.SubprocessError):
         print('Observacion detenida; consulta result.json. Contenido de configuracion omitido.', file=sys.stderr)
         return 1
 

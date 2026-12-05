@@ -44,13 +44,14 @@ def verified_registration(capture, binary):
     result = json.loads((capture / 'result.json').read_bytes())
     hashes = result.get('artifact_hashes', {})
     for name in ('execution-registration.json', 'execution-policy.json', 'observation-plan.json',
-                 'observation-policy.json', 'session/manifest.json', 'session/replay.json'):
+                 'observation-policy.json', 'collector-output.json', 'session/manifest.json', 'session/replay.json'):
         if digest(capture / name) != hashes.get(name):
             raise ValueError('capture_registration_binding_mismatch')
     registered = json.loads((capture / 'execution-registration.json').read_bytes())
     observation = json.loads((capture / 'observation-plan.json').read_bytes())
+    collector = json.loads((capture / 'collector-output.json').read_bytes())
     if (result.get('planned_window_complete') is not True or result.get('usable') is not True or
-            result.get('source_unchanged') is not True or
+            result.get('source_unchanged') is not True or collector.get('reason') != 'duration' or
             result['capture_monotonic_elapsed_seconds'] < observation['planned_duration_seconds'] or
             datetime.datetime.fromisoformat(registered['registered_at']) >
             datetime.datetime.fromisoformat(result['capture_started_at'])):
@@ -112,11 +113,16 @@ def run(capture, binary, output, *, prospective=False):
             digest(capture / 'session/manifest.json') != plan['capture_manifest_sha256']):
         raise ValueError('analysis_inputs_changed')
     if prospective:
+        expected_delays = policy['arrival_and_response_ms']
+        scenarios = last.get('scenarios', [])
         if (verified_registration(capture, binary) != registration or
                 last.get('manifest_sha256') != plan['capture_manifest_sha256'] or
                 last.get('policy_sha256') != plan['policy_sha256'] or
                 last.get('basket_policy_sha256') != policy['basket_policy_sha256'] or
-                last.get('continuity_failed') is not False or last.get('policy_expired') is not False):
+                last.get('continuity_failed') is not False or last.get('policy_expired') is not False or
+                [s.get('arrival_delay_ms') for s in scenarios] != expected_delays or
+                [s.get('response_delay_ms') for s in scenarios] != expected_delays or
+                not all(s.get('cash_identity_verified') is True for s in scenarios)):
             raise ValueError('prospective_replay_mismatch')
     last.update(offline_processing_seconds=time.monotonic()-start,
                 trace_sha256=digest(output / 'trace.jsonl'), registered_before_capture=prospective,
