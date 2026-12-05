@@ -83,8 +83,16 @@ The basket qualifier accepts either reviewed document and binds all legs to the
 same actual hash. With the new hash checked, 650 markets failed timestamp
 validation and six range tails failed the payoff check. All 656 lacked the
 legacy `expiration_time` and supplied `custom_strike={"round_digits":"2"}`.
-Resolve the current timestamp and rounding semantics across both series before
-admitting these records. No eligible session or economic result was obtained.
+For basket observation, the qualifier now accepts the documented expected and
+latest bounds when the legacy field is absent, verifies their order against
+close, and preserves the actual expiry as unknown. All three legs must share
+the same temporal metadata. A third public preflight then excluded 650 markets
+for an unsupported contract condition and six range tails for their payoff.
+The [public API schema](https://docs.kalshi.com/openapi.yaml) describes
+`custom_strike` generically. The reviewed PDF and the market-specific rule
+text do not specify how `round_digits` affects the threshold and range
+comparisons. Verify that detail for both series before admitting the custom
+strike. No eligible session or economic result was obtained.
 
 ## Current decision — 2026-09-24, after prospective passive capture
 

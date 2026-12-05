@@ -57,7 +57,7 @@ def _common_semantics(market, terms_hash):
 
 def _semantics(market, ticker, now, run_end, terms_hash):
     if ticker == 'KXBTCD':
-        strike, _ = _market_semantics(market, ticker, run_end, now)
+        strike, _ = _market_semantics(market, ticker, run_end, now, allow_expiration_bounds=True)
         return _cents(strike), None, _common_semantics(market, terms_hash)
     # Reuse the reviewed threshold validation for all shared contract fields.
     # Transformation is only allowed after an exact range grammar match; the
@@ -81,7 +81,7 @@ def _semantics(market, ticker, now, run_end, terms_hash):
                       ticker='KXBTCD-' + identity[len('KXBTC-'):],
                       rules_primary=primary[:match.start('lower')].replace('is between ', 'is above ') +
                       match['lower'] + primary[match.end('upper'):])
-    _market_semantics(translated, 'KXBTCD', run_end, now)
+    _market_semantics(translated, 'KXBTCD', run_end, now, allow_expiration_bounds=True)
     return lower, upper, _common_semantics(market, terms_hash)
 
 
@@ -249,7 +249,7 @@ def qualify_baskets(catalogs, series_by_ticker, events_by_ticker, terms_hashes,
                 'stablekey': 'btc-range-' + fingerprint[:24],
                 'lower_ticker': tickers[0], 'upper_ticker': tickers[1], 'range_ticker': tickers[2],
                 **basis, 'legs': legs, 'floor_dollars': '2', 'fee_verified': True,
-                'close_time': market['close_time'], 'expiration_time': market['expiration_time'],
+                'close_time': market['close_time'], 'expiration_time': market.get('expiration_time'),
                 'model_classification': MODEL_CLASSIFICATION, 'observation_only': True,
                 'unconditional_certificate': False, 'covered_exception': 'common_all_no_missing_data',
                 'uncovered_exceptions': ['exchange_outcome_review', 'contract_modification',

@@ -135,6 +135,16 @@ class BasketFamiliesTests(unittest.TestCase):
         self.series['KXBTC']['settlement_sources'][0]['url'] = 'https://example.org/BRTI'
         self.assertEqual(self.qualify()['counts']['exclusions_by_reason']['unreviewed_settlement_source'], 2)
 
+    def test_observation_with_expiration_bounds_keeps_actual_expiry_unknown(self):
+        for catalog in self.catalogs.values():
+            for market in catalog['markets']:
+                del market['expiration_time']
+        baskets_out = self.qualify()['baskets']
+        self.assertEqual(len(baskets_out), 2)
+        self.assertTrue(all(b['expiration_time'] is None for b in baskets_out))
+        self.catalogs['KXBTC']['markets'][0]['latest_expiration_time'] = '2026-09-10T00:00:00Z'
+        self.assertEqual(self.qualify()['counts']['exclusions_by_reason']['invalid_expiration_bounds'], 1)
+
     def test_december_terms_bind_all_legs_and_qualification(self):
         self.hashes['KXBTC'] = baskets.BTC_TERMS_DEC_2026
         self.assertEqual(self.qualify()['baskets'], [])
