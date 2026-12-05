@@ -39,6 +39,31 @@ Fixed decisions for the initial strategy:
 
 ## Prospective chronological study
 
+### Progress on 2026-12-06
+
+- [x] Build and test the Windows collector against the local TLS/WebSocket fixture.
+- [x] Review the BTC contract, series notices and market rules. The notices for
+  [KXBTC](https://api.elections.kalshi.com/trade-api/v2/series/KXBTC) and
+  [KXBTCD](https://api.elections.kalshi.com/trade-api/v2/series/KXBTCD) identify
+  the mean of 60 index prices. Neither notice specifies rounding before comparison.
+  The [exchange help article](https://help.kalshi.com/en/articles/13823838-crypto-markets)
+  refers readers back to each market's terms. The
+  [April 2025 BTC amendment](https://www.cftc.gov/filings/orgrules/rules04232519575.pdf)
+  confirms the 60-second average and leaves the rounding step unspecified.
+- [ ] Confirm how both series apply `round_digits` at a boundary. Keep affected
+  markets excluded until there is an applicable exchange rule. For example,
+  at a mean of 99,999.994, does a strict threshold of 99,999.99 use the raw mean
+  or a cent-rounded mean? Does a range ending at 99,999.99 use the same value?
+- [ ] Configure the read-only collector credentials locally. The expected
+  settings file was absent at the December 6 check.
+- [ ] Record the first eligible 30-minute window and compare the five delays.
+- [x] Measure a C++ replay improvement while capture is blocked. Building
+  candidate output directly reduced median service time from 29.3 to 20.7 µs
+  in bursts on this host. Both versions emitted identical output for 4,098
+  candidate events. [Comparison and raw measurements](../engineering/PERFORMANCE.md#candidate-output-under-paced-replay-2026-12-06)
+
+### Study protocol
+
 The next evaluation uses the first eligible 30-minute BTC range/threshold
 window in fresh expiry cohorts. Use the existing nearest-enclosing selection,
 up to 20 baskets, 64 markets, 100 contracts and USD 1,000 per scenario. Freeze
