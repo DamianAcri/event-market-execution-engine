@@ -231,6 +231,30 @@ regular runs also varied substantially, with one run reaching 11.07 ms at p99
 from arrival to completion. The measurements characterize this local replay
 including scheduling effects. [Raw CSV](../../benchmarks/results/20261204-paced-replay/windows-gcc.csv)
 
+### Candidate output under paced replay (2026-12-06)
+
+Every delta in this workload changes an opportunity. The replay used to build
+temporary JSON objects for its legs and quote, then copy the legs into the
+event. Writing the fields directly into the event reduced the time spent
+processing a delta in all four before/after process pairs.
+
+| Arrival pattern | Version | Service p50 / p99 (µs) | Arrival to completion p50 / p99 (µs) |
+| --- | --- | ---: | ---: |
+| Regular | Before | 51.3 / 153.3 | 51.6 / 556.8 |
+| Regular | After | 36.0 / 80.7 | 36.1 / 272.0 |
+| Bursts of 32 | Before | 29.3 / 136.2 | 594.7 / 2,818.8 |
+| Bursts of 32 | After | 20.7 / 80.9 | 455.1 / 1,731.4 |
+
+Both versions used the same Windows machine and GCC Release configuration as
+the December 4 baseline. The comparison rebuilt commit `4b70512` and the
+changed code in the same build directory. Four pairs alternated which version
+ran first. Each cell is the median of 32 run-level percentiles on the same
+4,096-delta journal. The two CLI binaries also produced byte-identical output
+for all 4,098 candidate events in a single shared session. This measures local
+replay with an in-memory trace. Queueing and host scheduling affect the tail,
+and sessions with fewer candidate changes may benefit less.
+[Raw comparison CSV](../../benchmarks/results/20261206-candidate-output/windows-gcc.csv)
+
 ## Workload and metric definitions
 
 The `eme_benchmarks` data is synthetic, with a fixed seed and workload version printed in CSV.

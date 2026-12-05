@@ -31,22 +31,28 @@ std::string_view action_name(const ControlAction action) {
 Json candidate_json(const opportunity::CandidateEvent& event) {
     using namespace opportunity;
     const auto& id = event.id;
-    Json legs = Json::array();
+    Json result;
+    result["metadata_version"] = id.metadata_version;
+    result["constraint_id"] = id.constraint_id;
+    result["semantic_version"] = id.semantic_version;
+    result["direction"] = "buy_guaranteed_legs";
+    auto& legs = result["legs"] = Json::array();
     for (const auto& leg : id.legs) {
-        legs.push_back({{"market_id", leg.market_id},
-                        {"outcome", leg.outcome == constraint::ContractOutcome::yes ? "yes" : "no"}});
+        auto& item = legs.emplace_back(Json::object());
+        item["market_id"] = leg.market_id;
+        item["outcome"] = leg.outcome == constraint::ContractOutcome::yes ? "yes" : "no";
     }
-    Json result{{"metadata_version", id.metadata_version}, {"constraint_id", id.constraint_id},
-        {"semantic_version", id.semantic_version}, {"direction", "buy_guaranteed_legs"}, {"legs", legs},
-        {"kind", event.kind == CandidateEventKind::opened ? "opened" :
-            event.kind == CandidateEventKind::updated ? "updated" : "invalidated"},
-        {"reason_code", static_cast<unsigned>(event.reason)}};
+    result["kind"] = event.kind == CandidateEventKind::opened ? "opened" :
+        event.kind == CandidateEventKind::updated ? "updated" : "invalidated";
+    result["reason_code"] = static_cast<unsigned>(event.reason);
     if (event.quote) {
         const auto& quote = *event.quote;
-        result["quote"] = {{"quantity_centicontracts", quote.quantity.raw()},
-            {"prices_1e4", {quote.acquisition_prices[0U].raw(), quote.acquisition_prices[1U].raw()}},
-            {"cost_micro_usd", quote.acquisition_cost.raw()}, {"payout_floor_micro_usd", quote.minimum_payout.raw()},
-            {"gross_margin_micro_usd", quote.gross_margin.raw()}};
+        auto& value = result["quote"];
+        value["quantity_centicontracts"] = quote.quantity.raw();
+        value["prices_1e4"] = {quote.acquisition_prices[0U].raw(), quote.acquisition_prices[1U].raw()};
+        value["cost_micro_usd"] = quote.acquisition_cost.raw();
+        value["payout_floor_micro_usd"] = quote.minimum_payout.raw();
+        value["gross_margin_micro_usd"] = quote.gross_margin.raw();
     }
     return result;
 }
