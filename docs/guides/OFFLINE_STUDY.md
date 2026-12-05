@@ -22,6 +22,28 @@ artifacts for inspection. Session integrity and replay validity are separate: a
 session manifest may be complete even if importing its controller plan fails.
 Re-run `session replay` to establish semantic validity.
 
+## Run the replay demo
+
+From the repository root, use CMake 3.25 or newer and a C++20 compiler.
+The first configure downloads the JSON dependency. The demo itself runs
+locally on synthetic data.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --target event-engine eme_study_tests
+./build/eme_study_tests --fixture build/replay-demo
+./build/event-engine session replay build/replay-demo/session-0 build/replay-demo/session-0/replay.json
+```
+
+With Visual Studio, use `build/Release/` for the two executables. Windows
+executables have an `.exe` suffix. The fixture writer needs a new output
+directory. Once it exists, rerun just the last command to replay it again.
+
+The final `replay_complete` line reports four market records and three
+candidate events. Those events mark the opportunity opening, changing, and
+becoming invalid as quoted quantities disappear. To simulate trading on this
+same recording, see the [offline study example](#verification-and-first-observed-pilot).
+
 ## Replay plan, version 1
 
 Session manifest v1 and journal v2 remain unchanged. `replay.json` binds the exact
