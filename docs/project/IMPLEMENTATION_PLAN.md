@@ -50,12 +50,18 @@ Fixed decisions for the initial strategy:
   refers readers back to each market's terms. The
   [April 2025 BTC amendment](https://www.cftc.gov/filings/orgrules/rules04232519575.pdf)
   confirms the 60-second average and leaves the rounding step unspecified.
+- [x] Check published settlements for one full UTC day. Both series reported
+  the same cent-level expiration value at all 24 common closes. The closest
+  supported market boundary was $2.18 away. None of the outcomes distinguished
+  comparison on the raw mean from comparison after rounding.
+  [Settlement check and queries](#december-4-settlement-check)
 - [ ] Confirm how both series apply `round_digits` at a boundary. Keep affected
   markets excluded until there is an applicable exchange rule. For example,
   at a mean of 99,999.994, does a strict threshold of 99,999.99 use the raw mean
   or a cent-rounded mean? Does a range ending at 99,999.99 use the same value?
 - [ ] Configure the read-only collector credentials locally. The expected
   settings file was absent at the December 6 check.
+  [Local settings format](../guides/READONLY_CAPTURE.md#local-settings-for-the-python-runner)
 - [x] Repeat public preparation at 23:49 UTC on December 5 (December 6 in Madrid).
   Of 656 markets, 394 closed too soon, 256 failed the contract-condition check
   and six had unsupported range payoffs. The runner selected zero baskets.
@@ -121,6 +127,31 @@ The [public API schema](https://docs.kalshi.com/openapi.yaml) describes
 text do not specify how `round_digits` affects the threshold and range
 comparisons. Verify that detail for both series before admitting the custom
 strike. No eligible session or economic result was obtained.
+
+### December 4 settlement check
+
+The public markets API returned 8,908 finalized BTC contracts for the
+settlement-time filters below. All carried `custom_strike={"round_digits":"2"}`.
+Group by close time before comparing the two series. Thousands of strikes
+shared just 24 index observations.
+
+| Series | Finalized markets | Outcomes compared | Closest distance from published value to a boundary |
+| --- | ---: | ---: | ---: |
+| KXBTC (inclusive ranges) | 4,374 | 4,326 | $2.18 |
+| KXBTCD (strict thresholds) | 4,534 | 4,534 | $2.19 |
+
+For each supported contract, compare the decimal `expiration_value` to
+the numeric bounds and check the published yes/no result. All 8,860 results
+agreed. The 48 open-ended range contracts fall outside the study. At the
+closest expiry the published value was $51,102.18. It was inside the range
+starting at $51,100.00 and above the $51,099.99 threshold under either
+interpretation. The API reports no sub-cent expiration value in this sample.
+
+Reproduce the sample with the two public queries, following each response's
+`cursor` until empty. The filters cover settlements from December 4 to December
+5 at 00:00 UTC. Use decimal arithmetic for both the strikes and the expiration
+value. [Range query](https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker=KXBTC&status=settled&min_settled_ts=1796342400&max_settled_ts=1796428800&limit=1000)
+· [Threshold query](https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker=KXBTCD&status=settled&min_settled_ts=1796342400&max_settled_ts=1796428800&limit=1000)
 
 ## Current decision — 2026-09-24, after prospective passive capture
 
