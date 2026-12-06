@@ -632,11 +632,26 @@ After building the optional target, install `eme-capture` in `out/bin/` (or pass
 python3 scripts/capture_readonly.py --seconds 7200
 ```
 
+### Local settings for the Python runner
+
 The runner reads `.config/event-market-execution-engine/.env.local` under the
 user's home directory, containing `EME_KALSHI_KEY_ID` and
 `EME_KALSHI_PRIVATE_KEY_PATH`, with optional `export` prefixes. It parses assignments
 as data, never sources a shell, never prints their values, and never reads the
 private-key contents itself. The collector consumes the key internally.
+
+On Windows the default path is
+`%USERPROFILE%\.config\event-market-execution-engine\.env.local`. Save the
+file as plain UTF-8 without a BOM. Replace the example ID and path below with
+your own. A quoted path with forward slashes also works when a folder name
+contains a space.
+
+```dotenv
+EME_KALSHI_KEY_ID=your-key-id
+EME_KALSHI_PRIVATE_KEY_PATH="C:/Users/your-name/private keys/kalshi.pem"
+```
+
+### Public preflight and capture
 
 In the baseline profile, public preflight archives the current BTC series, market definitions and contract
 PDF. The PDF hash must match the version reviewed on 2026-09-16. Selection requires
